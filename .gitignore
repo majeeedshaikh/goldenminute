@@ -1,0 +1,31 @@
+# Virtual environments -- 770MB, never commit
+.venv/
+.venv312/
+venv/
+env/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# MediaPipe model, downloaded automatically on first run
+data/hand_landmarker.task
+
+# Recorded sessions and diagnostics -- personal data, regenerate locally
+data/sessions/*.json
+data/diagnostic.csv
+data/zones.json
+
+# Generated figures
+eval/figures/
+
+# Recorded voice clips are large binaries; keep the folder, not the audio.
+# Remove this line if you want the Urdu clips versioned with the code.
+web/audio/*.mp3
+
+# OS noise
+.DS_Store
+Thumbs.db
+assets/*.glb

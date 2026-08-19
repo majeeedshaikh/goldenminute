@@ -1,0 +1,21 @@
+{
+  "_comment": "Interface contract between the Python engine and Unity. Ali builds the entire AR scene against this mock file and only swaps in the live WebSocket at the end. Emitted at ~10 Hz on ws://<laptop-ip>:8000/ws",
+  "t": 12.34,
+  "state": "VENTILATE",
+  "rate_bpm": 48.2,
+  "rate_instant": 47.6,
+  "rate_in_band": true,
+  "confidence": 0.41,
+  "t_since_birth": 43.1,
+  "t_first_ventilation": 38.6,
+  "frac_in_band": 0.82,
+  "steps": { "dried": true, "stimulated": true, "airway": false, "ventilating": true },
+  "score": 78.0,
+  "score_breakdown": { "time_points": 40.0, "rate_points": 32.8, "sequence_points": 20.0, "total": 92.8 },
+  "hands_visible": true,
+  "zone": "HEAD",
+  "motion": 0.000812,
+  "zones_ready": true,
+  "session_id": "a1b2c3d4e5",
+  "_states": ["IDLE", "DRY", "STIMULATE", "ASSESS", "VENTILATE", "DONE"]
+}

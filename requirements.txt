@@ -1,0 +1,35 @@
+# ---------------------------------------------------------------------------
+# REQUIRES PYTHON 3.12. Set up with:
+#     uv venv .venv312 --python /usr/local/bin/python3.12
+#     source .venv312/bin/activate
+#     uv pip install -r requirements.txt
+#
+# mediapipe is pinned EXACTLY. Do not loosen it. Verified 2026-08-18 on
+# macOS arm64 (M1 Pro), and there are two separate failure modes either side:
+#
+#   1.0.x    -> hard C++ abort at graph-open time, every delegate and running
+#               mode. delegate=CPU dies in graph_service.h:139 "Service is
+#               unavailable" inside -[DrishtiMetalHelper ...]; delegate=GPU
+#               dies in gpu_buffer_storage_cv_pixel_buffer.cc:154.
+#               All 8 combinations checked via tests/probe_config.py.
+#   0.10.31+ -> mp.solutions removed ahead of the 1.0 transition. 0.10.35 has
+#               no mediapipe.python package at all.
+#   0.10.26  -> no wheel for cp312/macOS arm64.
+#   0.10.21  -> solutions present AND graph constructs. This one.
+#
+# Re-derive with: bash tests/find_mediapipe.sh
+# ---------------------------------------------------------------------------
+mediapipe==0.10.21
+
+# BOTH opencv distributions must stay <5. mediapipe pulls in
+# opencv-contrib-python; if that resolves to 5.x it overwrites the cv2 module
+# provided by opencv-python 4.x -- two packages, one import name, last writer
+# wins.
+opencv-python>=4.9,<5
+opencv-contrib-python>=4.9,<5
+
+numpy>=1.26,<3
+scipy>=1.11
+fastapi>=0.110
+uvicorn[standard]>=0.29
+matplotlib>=3.8

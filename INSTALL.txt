@@ -1,0 +1,18 @@
+Unzip this INTO your existing Downloads/goldenminute/ folder, overwriting when asked.
+
+It contains:
+  engine/dsp.py        <- IMPORTANT: fixed version (MAE 1.60 -> 0.39 bpm)
+  api/main.py          <- FastAPI service
+  web/index.html       <- trainer UI
+  web/dashboard.html   <- session dashboard / performance twin
+  eval/learning_curve.py
+  docs/unity_spec.md   <- send this to Ali
+  README.md
+
+Then:
+  cd ~/Downloads/goldenminute
+  python3 -m venv .venv && source .venv/bin/activate
+  pip install -r requirements.txt
+  python3 -c "import mediapipe, cv2; print('ok', mediapipe.__version__)"
+  python eval/metronome_test.py --synthetic
+  python run_local.py

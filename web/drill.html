@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+<title>Golden Minute — Drill</title>
+<!--
+  MIRROR MODE. Built for a phone propped across the towel, front camera facing
+  the trainee, or a laptop turned toward them.
+
+  The trainee's eyes belong on the baby, not here. So this screen carries only
+  what survives a half-second glance: one instruction, the rate, the clock.
+  Everything else is spoken. No CDN — this has to run with the wifi off.
+-->
+<style>
+  :root{
+    --good:#3ddc84; --bad:#ff5c5c; --ink:#ffffff; --dim:rgba(255,255,255,.62);
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{margin:0;background:#05070a;color:var(--ink);overflow:hidden;
+       font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif}
+  #feed{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;
+        filter:brightness(.5) saturate(.85)}
+  .layer{position:fixed;inset:0;display:flex;flex-direction:column;
+         justify-content:space-between;padding:min(4vh,34px) min(4vw,36px)}
+
+  /* ---- the one line they glance at ---- */
+  #cue{font-size:clamp(26px,5.4vw,58px);font-weight:650;line-height:1.12;
+       letter-spacing:-.5px;text-shadow:0 2px 24px rgba(0,0,0,.85);
+       max-width:16ch}
+  #cueUr{font-size:clamp(15px,2.2vw,24px);color:var(--dim);margin-top:10px;
+         font-weight:400}
+
+  .bottom{display:flex;align-items:flex-end;justify-content:space-between;gap:20px}
+
+  /* ---- rate, with a ring that pulses on the beat ---- */
+  .rate{display:flex;align-items:baseline;gap:14px}
+  #rate{font-size:clamp(64px,15vw,168px);font-weight:700;line-height:.86;
+        font-variant-numeric:tabular-nums;letter-spacing:-4px;
+        text-shadow:0 2px 30px rgba(0,0,0,.9);transition:color .2s}
+  #rate.ok{color:var(--good)} #rate.no{color:var(--bad)} #rate.na{color:var(--dim)}
+  .runit{font-size:clamp(13px,1.9vw,20px);color:var(--dim);
+         text-transform:uppercase;letter-spacing:2px}
+
+  #beat{position:fixed;left:50%;top:50%;width:26vmin;height:26vmin;
+        margin:-13vmin 0 0 -13vmin;border-radius:50%;
+        border:3px solid rgba(61,220,132,.9);opacity:0;pointer-events:none}
+  #beat.tick{animation:pulse .34s ease-out}
+  @keyframes pulse{
+    0%{opacity:.85;transform:scale(.62)}
+    100%{opacity:0;transform:scale(1.25)}
+  }
+
+  .right{text-align:right}
+  #clock{font-size:clamp(30px,6vw,62px);font-weight:650;
+         font-variant-numeric:tabular-nums;line-height:1}
+  #clock.over{color:var(--bad)}
+  .clabel{font-size:11px;letter-spacing:2px;color:var(--dim);
+          text-transform:uppercase;margin-top:8px}
+
+  /* ---- step pips ---- */
+  .steps{display:flex;gap:10px;margin-top:20px}
+  .pip{flex:1;height:6px;border-radius:99px;background:rgba(255,255,255,.2)}
+  .pip.on{background:var(--good)}
+  .piprow{display:flex;gap:10px;font-size:11px;color:var(--dim);
+          letter-spacing:1.2px;text-transform:uppercase;margin-top:9px}
+  .piprow span{flex:1}
+
+  /* ---- controls, deliberately small and out of the way ---- */
+  .ctl{position:fixed;top:14px;right:14px;display:flex;gap:8px}
+  .ctl button{background:rgba(255,255,255,.1);color:#fff;border:0;
+              border-radius:9px;padding:11px 15px;font-size:14px;
+              font-family:inherit;cursor:pointer;backdrop-filter:blur(8px)}
+  .ctl button.go{background:var(--good);color:#06130c;font-weight:650}
+  .ctl button.off{opacity:.45}
+  #banner{position:fixed;left:50%;top:14px;transform:translateX(-50%);
+          background:rgba(255,176,32,.16);border:1px solid rgba(255,176,32,.5);
+          color:#ffc46b;padding:9px 15px;border-radius:9px;font-size:13px;
+          display:none;backdrop-filter:blur(8px)}
+  #banner.on{display:block}
+</style>
+</head>
+<body>
+<img id="feed" src="/video" alt=""/>
+<div id="beat"></div>
+
+<div class="layer">
+  <div>
+    <div id="cue">Press start when you are ready</div>
+    <div id="cueUr"></div>
+  </div>
+
+  <div>
+    <div class="bottom">
+      <div class="rate">
+        <div id="rate" class="na">--</div>
+        <div class="runit">breaths<br/>per min</div>
+      </div>
+      <div class="right">
+        <div id="clock">0.0<span style="font-size:.45em">s</span></div>
+        <div class="clabel">since birth</div>
+      </div>
+    </div>
+    <div class="steps">
+      <div class="pip" id="p-dried"></div>
+      <div class="pip" id="p-stimulated"></div>
+      <div class="pip" id="p-airway"></div>
+      <div class="pip" id="p-ventilating"></div>
+    </div>
+    <div class="piprow"><span>Dry</span><span>Stimulate</span><span>Airway</span><span>Ventilate</span></div>
+  </div>
+</div>
+
+<div class="ctl">
+  <button class="go" id="start">Start</button>
+  <button id="end">End</button>
+  <button id="mute">Sound on</button>
+</div>
+<div id="banner"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+let muted = false, lastCueSeq = 0, audioCtx = null;
+
+/* ------------------------------------------------------------------
+   Metronome. Scheduled with Web Audio lookahead, NOT setInterval —
+   setInterval drifts badly under load and a drifting metronome would
+   teach the wrong rate, which is the one thing this must not do.
+------------------------------------------------------------------ */
+const LOOKAHEAD_MS = 25, SCHEDULE_AHEAD_S = 0.12;
+let metroOn = false, metroBpm = 50, nextNoteAt = 0, metroTimer = null;
+
+function ensureAudio(){
+  if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if(audioCtx.state === "suspended") audioCtx.resume();
+  return audioCtx;
+}
+
+function click(at){
+  const ctx = audioCtx;
+  const osc = ctx.createOscillator(), gain = ctx.createGain();
+  osc.frequency.value = 880;
+  gain.gain.setValueAtTime(0.0001, at);
+  gain.gain.exponentialRampToValueAtTime(0.22, at + 0.005);
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.06);
+  osc.connect(gain).connect(ctx.destination);
+  osc.start(at); osc.stop(at + 0.08);
+  const delay = Math.max(0, (at - ctx.currentTime) * 1000);
+  setTimeout(() => {
+    const b = $("beat"); b.classList.remove("tick");
+    void b.offsetWidth; b.classList.add("tick");
+  }, delay);
+}
+
+function metroLoop(){
+  if(!metroOn || muted){ return; }
+  const ctx = ensureAudio();
+  const period = 60 / metroBpm;
+  while(nextNoteAt < ctx.currentTime + SCHEDULE_AHEAD_S){
+    if(nextNoteAt < ctx.currentTime) nextNoteAt = ctx.currentTime + 0.02;
+    click(nextNoteAt);
+    nextNoteAt += period;
+  }
+}
+
+function setMetronome(on, bpm){
+  metroBpm = bpm || 50;
+  if(on && !metroOn){
+    metroOn = true; ensureAudio();
+    nextNoteAt = audioCtx.currentTime + 0.08;
+    metroTimer = setInterval(metroLoop, LOOKAHEAD_MS);
+  } else if(!on && metroOn){
+    metroOn = false; clearInterval(metroTimer); metroTimer = null;
+  }
+}
+
+/* ------------------------------------------------------------------
+   Voice cues. Plays the recorded Urdu clip; falls back to browser
+   speech in English if the clip is missing, so the whole thing is
+   testable before a single line has been recorded.
+------------------------------------------------------------------ */
+function speak(cue){
+  if(muted) return;
+  const a = new Audio(cue.audio);
+  a.volume = 1.0;
+  a.play().catch(() => {
+    if(!window.speechSynthesis) return;
+    const u = new SpeechSynthesisUtterance(cue.en);
+    u.rate = 0.98; u.pitch = 1.0;
+    window.speechSynthesis.speak(u);
+  });
+}
+
+/* ---------------------------------------------------------------- */
+function post(url){
+  return fetch(url, {method:"POST"}).then(r => r.json()).catch(() => ({}));
+}
+
+$("start").onclick = () => {
+  ensureAudio();                       // must be inside a user gesture
+  post("/api/birth").then(d => { if(d.error) banner(d.error); });
+};
+$("end").onclick = () => post("/api/end");
+$("mute").onclick = () => {
+  muted = !muted;
+  $("mute").textContent = muted ? "Sound off" : "Sound on";
+  $("mute").classList.toggle("off", muted);
+  if(muted && metroOn){ clearInterval(metroTimer); metroTimer = null; metroOn = false; }
+};
+
+function banner(msg){
+  const b = $("banner");
+  if(!msg){ b.classList.remove("on"); return; }
+  b.textContent = msg; b.classList.add("on");
+}
+
+function render(m){
+  const rate = m.rate_bpm, el = $("rate");
+  el.textContent = (rate == null) ? "--" : Math.round(rate);
+  el.className = (rate == null) ? "na" : (m.rate_in_band ? "ok" : "no");
+
+  const t = m.t_since_birth;
+  $("clock").innerHTML = (t == null ? "0.0" : t.toFixed(1)) +
+                         '<span style="font-size:.45em">s</span>';
+  $("clock").classList.toggle("over", t != null && t > 60);
+
+  const steps = m.steps || {};
+  ["dried","stimulated","airway","ventilating"].forEach(k =>
+    $("p-" + k).classList.toggle("on", !!steps[k]));
+
+  const cue = m.cue;
+  if(cue && cue.seq > lastCueSeq){
+    lastCueSeq = cue.seq;
+    $("cue").textContent = cue.en;
+    $("cueUr").textContent = cue.ur_roman || "";
+    speak(cue);
+  }
+
+  const met = m.metronome || {on:false, bpm:50};
+  setMetronome(met.on, met.bpm);
+
+  if(m.zones_ready === false) banner("Calibrate the zones first — open the trainer view");
+  else if(m.hands_visible === false && m.state && m.state !== "IDLE")
+    banner("Hands not visible — check framing");
+  else banner(null);
+}
+
+(function connect(){
+  const ws = new WebSocket(`ws://${location.host}/ws`);
+  ws.onmessage = e => { try { render(JSON.parse(e.data)); } catch(_){} };
+  ws.onclose = () => setTimeout(connect, 1200);
+})();
+</script>
+</body>
+</html>

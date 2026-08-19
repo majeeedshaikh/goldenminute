@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Golden Minute — Trainer</title>
+<style>
+  :root{
+    --bg:#0d1014; --panel:#151a21; --line:#232a34;
+    --text:#eef2f6; --dim:#8a95a3;
+    --good:#3ddc84; --bad:#ff5c5c; --warn:#ffb020; --accent:#5aa9ff;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+       font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif}
+  header{padding:14px 22px;border-bottom:1px solid var(--line);
+         display:flex;align-items:baseline;gap:14px}
+  header h1{font-size:17px;margin:0;letter-spacing:.3px}
+  header span{color:var(--dim);font-size:13px}
+  .wrap{display:grid;grid-template-columns:1.55fr 1fr;gap:18px;padding:18px;
+        align-items:start}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;
+         padding:16px}
+  #stage{position:relative;line-height:0}
+  #feed{width:100%;border-radius:10px;cursor:crosshair;display:block}
+  #calbar{position:absolute;left:0;right:0;bottom:0;padding:10px 14px;
+          background:rgba(10,12,16,.88);border-radius:0 0 10px 10px;
+          font-size:14px;line-height:1.4;display:none}
+  #calbar.on{display:block}
+  .big{font-size:74px;font-weight:650;line-height:1;letter-spacing:-2px;
+       font-variant-numeric:tabular-nums}
+  .unit{font-size:17px;color:var(--dim);margin-left:8px;font-weight:400}
+  .label{font-size:11px;letter-spacing:1.4px;text-transform:uppercase;
+         color:var(--dim);margin-bottom:10px}
+  .row{display:flex;gap:14px}
+  .row>.panel{flex:1}
+  .band{height:8px;border-radius:99px;background:#222a35;margin-top:16px;
+        position:relative;overflow:hidden}
+  .band .target{position:absolute;left:33.3%;width:33.3%;top:0;bottom:0;
+                background:rgba(61,220,132,.22)}
+  .band .needle{position:absolute;top:-4px;width:3px;height:16px;
+                background:var(--text);border-radius:2px;transition:left .18s}
+  .bandlabels{display:flex;justify-content:space-between;color:var(--dim);
+              font-size:11px;margin-top:6px}
+  ul.steps{list-style:none;padding:0;margin:0}
+  ul.steps li{display:flex;align-items:center;gap:11px;padding:9px 0;
+              border-bottom:1px solid var(--line);font-size:14px;color:var(--dim)}
+  ul.steps li:last-child{border-bottom:none}
+  ul.steps li.done{color:var(--text)}
+  .dot{width:11px;height:11px;border-radius:99px;background:#2c3542;flex:none}
+  li.done .dot{background:var(--good)}
+  button{background:#1e2733;color:var(--text);border:1px solid var(--line);
+         padding:11px 18px;border-radius:9px;font-size:14px;cursor:pointer;
+         font-family:inherit}
+  button:hover{background:#26313f}
+  button.primary{background:var(--good);color:#07130c;border-color:transparent;
+                 font-weight:650}
+  button.danger{background:#3a2026;border-color:#5a2a33}
+  .controls{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+  .good{color:var(--good)} .bad{color:var(--bad)} .dim{color:var(--dim)}
+  .score{font-size:44px;font-weight:650;font-variant-numeric:tabular-nums}
+  .brk{display:flex;gap:16px;color:var(--dim);font-size:12px;margin-top:8px}
+  #state{font-size:13px;letter-spacing:2px;text-transform:uppercase;
+         color:var(--accent)}
+  .warnbox{background:#2a1f14;border:1px solid #4a3418;color:#ffc46b;
+           padding:10px 13px;border-radius:9px;font-size:13px;margin-top:12px;
+           display:none}
+  .warnbox.on{display:block}
+</style>
+</head>
+<body>
+<header>
+  <h1>The Golden Minute</h1>
+  <span>neonatal resuscitation trainer &mdash; CATCH_VR 2026</span>
+  <span id="state" style="margin-left:auto">idle</span>
+</header>
+
+<div class="wrap">
+  <div class="panel" id="stage">
+    <img id="feed" src="/video" alt="camera"/>
+    <div id="calbar">
+      <b>Calibration.</b> Click the <b id="calnext">HEAD</b> of the baby on the video.
+    </div>
+    <div class="controls">
+      <button class="primary" id="birth">Birth &mdash; start clock</button>
+      <button id="end">End &amp; save</button>
+      <button id="reset">Reset</button>
+      <button class="danger" id="cal">Recalibrate zones</button>
+      <a href="/dashboard" style="margin-left:auto"><button>Dashboard</button></a>
+    </div>
+    <div class="warnbox" id="warn"></div>
+  </div>
+
+  <div>
+    <div class="panel">
+      <div class="label">Ventilation rate</div>
+      <div><span class="big" id="rate">--</span><span class="unit">breaths / min</span></div>
+      <div class="band">
+        <div class="target"></div>
+        <div class="needle" id="needle" style="left:0%"></div>
+      </div>
+      <div class="bandlabels"><span>20</span><span class="good">40 &ndash; 60 target</span><span>100</span></div>
+    </div>
+
+    <div class="row" style="margin-top:16px">
+      <div class="panel">
+        <div class="label">Since birth</div>
+        <div class="big" id="clock" style="font-size:46px">--</div>
+        <div class="dim" style="font-size:12px;margin-top:8px">golden minute = 60s</div>
+      </div>
+      <div class="panel">
+        <div class="label">First breath</div>
+        <div class="big" id="tfv" style="font-size:46px">--</div>
+        <div class="dim" style="font-size:12px;margin-top:8px">time to ventilation</div>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-top:16px">
+      <div class="label">Protocol steps</div>
+      <ul class="steps">
+        <li id="s-dried"><span class="dot"></span> Dry thoroughly</li>
+        <li id="s-stimulated"><span class="dot"></span> Stimulate</li>
+        <li id="s-airway"><span class="dot"></span> Position airway</li>
+        <li id="s-ventilating"><span class="dot"></span> Ventilate 40&ndash;60/min</li>
+      </ul>
+    </div>
+
+    <div class="panel" style="margin-top:16px">
+      <div class="label">Score</div>
+      <div class="score" id="score">0<span class="unit">/ 100</span></div>
+      <div class="brk">
+        <span>time <b id="b-time">0</b>/40</span>
+        <span>rate <b id="b-rate">0</b>/40</span>
+        <span>sequence <b id="b-seq">0</b>/20</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let calibrating = false, calNext = "HEAD";
+
+function post(url, body){
+  return fetch(url, {method:"POST", headers:{"Content-Type":"application/json"},
+                     body: body ? JSON.stringify(body) : null}).then(r=>r.json());
+}
+
+$("feed").addEventListener("click", e => {
+  if(!calibrating) return;
+  const r = e.target.getBoundingClientRect();
+  post("/api/calibrate", {name: calNext,
+                          x: (e.clientX - r.left) / r.width,
+                          y: (e.clientY - r.top) / r.height})
+    .then(d => {
+      if(d.next){ calNext = d.next; $("calnext").textContent = d.next; }
+      else { calibrating = false; $("calbar").classList.remove("on"); }
+    });
+});
+
+$("cal").onclick = () => post("/api/calibrate", {clear:true}).then(d => {
+  calibrating = true; calNext = d.next || "HEAD";
+  $("calnext").textContent = calNext; $("calbar").classList.add("on");
+});
+$("birth").onclick = () => post("/api/birth").then(d => {
+  if(d.error) showWarn(d.error);
+});
+$("end").onclick   = () => post("/api/end");
+$("reset").onclick = () => post("/api/reset");
+
+function showWarn(msg){
+  const w = $("warn");
+  if(!msg){ w.classList.remove("on"); return; }
+  w.textContent = msg; w.classList.add("on");
+}
+
+function render(m){
+  $("state").textContent = (m.state || "idle").toLowerCase();
+
+  const rate = m.rate_bpm;
+  const el = $("rate");
+  el.textContent = rate === null || rate === undefined ? "--" : Math.round(rate);
+  el.className = "big " + (rate == null ? "dim" : (m.rate_in_band ? "good" : "bad"));
+  const pct = rate == null ? 0 : Math.max(0, Math.min(100, (rate - 20) / 80 * 100));
+  $("needle").style.left = pct + "%";
+
+  const t = m.t_since_birth;
+  $("clock").textContent = t == null ? "--" : t.toFixed(1) + "s";
+  $("clock").className = "big " + (t == null ? "" : (t <= 60 ? "good" : "bad"));
+
+  const f = m.t_first_ventilation;
+  $("tfv").textContent = f == null ? "--" : f.toFixed(1) + "s";
+  $("tfv").className = "big " + (f == null ? "dim" : (f <= 60 ? "good" : "bad"));
+
+  const steps = m.steps || {};
+  ["dried","stimulated","airway","ventilating"].forEach(k => {
+    $("s-" + k).classList.toggle("done", !!steps[k]);
+  });
+
+  $("score").innerHTML = Math.round(m.score || 0) + '<span class="unit">/ 100</span>';
+  const b = m.score_breakdown || {};
+  $("b-time").textContent = Math.round(b.time_points || 0);
+  $("b-rate").textContent = Math.round(b.rate_points || 0);
+  $("b-seq").textContent  = Math.round(b.sequence_points || 0);
+
+  if(m.zones_ready === false && !calibrating) showWarn("Calibrate the three zones before starting.");
+  else if(m.hands_visible === false && m.state !== "IDLE") showWarn("No hands detected — check lighting and framing.");
+  else showWarn(null);
+}
+
+(function connect(){
+  const ws = new WebSocket(`ws://${location.host}/ws`);
+  ws.onmessage = e => { try { render(JSON.parse(e.data)); } catch(_){} };
+  ws.onclose = () => setTimeout(connect, 1200);
+})();
+</script>
+</body>
+</html>

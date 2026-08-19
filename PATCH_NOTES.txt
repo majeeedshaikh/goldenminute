@@ -1,0 +1,11 @@
+Drop these into ~/Downloads/goldenminute/ (overwrite where asked):
+
+  engine/cues.py          NEW  voice coaching engine
+  web/drill.html          NEW  mirror-mode drill view
+  web/audio/README.txt    NEW  where the Urdu clips go
+  docs/RECORDING_SCRIPT.md NEW the 12 lines to record
+
+Then two small edits are still needed in files you already have -- Claude will
+apply them over the bridge:
+  engine/pipeline.py   import CueEngine, emit cue + metronome (ADDITIVE)
+  api/main.py          add the /drill route, reset cues on birth
